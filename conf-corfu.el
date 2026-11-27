@@ -127,6 +127,7 @@ Re-sending the key runs whatever it's bound to in the current context:
         ("TAB" . conf--corfu-expand)
         ("<tab>" . conf--corfu-expand)
         ("RET" . conf--corfu-ret)
+        ("C-<return>" . conf--corfu-ret)
         ("<ret>" . conf--corfu-ret)
         ("M-<RET>" . conf--corfu-insert-first))
   :hook
