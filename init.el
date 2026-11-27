@@ -86,6 +86,7 @@ would only see the packages declared in init.el itself."
 (load-if-exists "conf-tools.el")
 (load-if-exists "conf-gptel.el")
 (load-if-exists "conf-agent-shell.el")
+(load-if-exists "conf-worktrees.el")
 
 (load-if-exists "package-review.el")
 

@@ -441,6 +441,8 @@ duplicates."
                                             "Agent shell new" "a n"))
 (add-to-list 'project-switch-commands (list (my/project-cmd 'my/agent-shell-new-worktree-shell)
                                             "Agent shell new (in worktree)" "a N"))
+(add-to-list 'project-switch-commands (list (my/project-cmd 'conf/agent-shell-worktrees)
+                                            "Agent shell select by worktree" "a w"))
 
 (transient-define-prefix conf--agent-shell-menu ()
   "Transient menu for agent-shell commands."
@@ -461,6 +463,7 @@ duplicates."
    ["Other"
     ("!" "Insert shell command output" agent-shell-insert-shell-command-output)
     ("t" "Transcripts" conf/agent-shell-transcripts)
+    ("w" "Worktrees" conf/agent-shell-worktrees)
     ("R" "Resume from transcript" agent-transcript-resume-session)]])
 
 (global-set-key (kbd "C-c a") 'conf--agent-shell-menu)
@@ -727,5 +730,15 @@ Only transcripts with YAML frontmatter are listed."
 
 (defvar conf--agent-shell-transcript-history nil
   "History for `conf/agent-shell-transcripts'.")
+
+(defun my/agent-shell-open-html-externally (path)
+  "Open PATH in an external browser if it's an HTML file, else open in Emacs."
+  (if (string-match-p "\\.html?\\'" (downcase (or path "")))
+      (progn
+        (browse-url-of-file (expand-file-name path)) ; returns nil = nothing shown in Emacs
+        nil)
+    (agent-shell-markdown-open-file path)))         ; default behavior
+
+(setq agent-shell-markdown-open-file-function #'my/agent-shell-open-html-externally)
 
 (provide 'conf-agent-shell)
