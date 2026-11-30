@@ -106,6 +106,10 @@ With universal argument ARG, open in another window."
     (lambda ()
       (interactive)
       (my/command-run (format "uv sync"))))
+   ("U" "uv lock --upgrade"
+    (lambda ()
+      (interactive)
+      (my/command-run (format "uv lock --upgrade"))))
    ("p" "uv lock --upgrade-package $1"
     (lambda ()
       (interactive)
