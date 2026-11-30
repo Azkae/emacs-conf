@@ -411,6 +411,16 @@ duplicates."
    (seq-filter #'file-directory-p
                (mapcar #'car (magit-list-worktrees)))))
 
+(defun my/agent-shell-buffer-for-session-id (session-id)
+  "Return the agent-shell buffer holding SESSION-ID, or nil if not found.
+
+SESSION-ID is the ACP session id as returned by `agent-shell-session-id'.
+Works for shells of any harness (Claude Code, Codex, OpenCode, ...)."
+  (when (and session-id (fboundp 'agent-shell-buffers))
+    (seq-find (lambda (buf)
+                (equal (agent-shell-session-id :shell-buffer buf) session-id))
+              (agent-shell-buffers))))
+
 (defun agent-shell-repo-buffers ()
   "Return agent-shell buffers whose CWD is in the same git repo as the current buffer."
   (let ((worktree-paths (agent-shell--repo-worktree-paths))
@@ -740,5 +750,10 @@ Only transcripts with YAML frontmatter are listed."
     (agent-shell-markdown-open-file path)))         ; default behavior
 
 (setq agent-shell-markdown-open-file-function #'my/agent-shell-open-html-externally)
+
+(cl-defun my/agent-shell-update-directory (&key session-id path)
+  (when-let* ((buffer (my/agent-shell-buffer-for-session-id session-id)))
+    (with-current-buffer buffer
+      (cd path))))
 
 (provide 'conf-agent-shell)
