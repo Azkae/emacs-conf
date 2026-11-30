@@ -40,6 +40,10 @@
 ;; sections are split on those five forms only, never on bare "^#+ ",
 ;; and never inside a fenced code block, where a quoted transcript can
 ;; carry section headers of its own.
+;;
+;; Transcripts bigger than `agent-transcript-max-buffer-size' are only
+;; rendered up to that many bytes: no overlays are built past the cap
+;; and the rest of the file shows through as the raw log it is.
 
 ;;; Code:
 
@@ -60,6 +64,22 @@ sections sharing a label are merged under a single heading, so adding
 them into the surrounding user message."
   :type '(alist :key-type string :value-type string)
   :group 'agent-transcript)
+
+(defcustom agent-transcript-max-buffer-size 1048576
+  "Maximum number of bytes of a transcript to render in the view.
+When the file is bigger, rendering stops this many bytes in: no
+overlays are built past that point and the rest of the file shows
+through as the raw log.  nil means no limit."
+  :type '(choice (natnum :tag "Bytes") (const :tag "No limit" nil))
+  :group 'agent-transcript)
+
+(defun agent-transcript--render-limit ()
+  "Return the position at which rendering stops.
+That is `agent-transcript-max-buffer-size' bytes past `point-min',
+capped at `point-max', or `point-max' itself when the size is nil."
+  (if agent-transcript-max-buffer-size
+      (min (point-max) (+ (point-min) agent-transcript-max-buffer-size))
+    (point-max)))
 
 (defconst agent-transcript--section-regexp
   (concat "^\\(?:"
@@ -102,8 +122,9 @@ one, so `agent-transcript-next-turn' can find it."
     (overlay-put ov 'agent-transcript-header header)
     (overlay-put ov 'evaporate t)))
 
-(defun agent-transcript--code-block-ranges ()
+(defun agent-transcript--code-block-ranges (limit)
   "Return the (START . END) range of every fenced code block, in order.
+Only fences starting before LIMIT are considered.
 A transcript that quotes transcript syntax — a pasted sample, a tool
 call that cat'd another transcript — holds lines that look exactly like
 section headers.  The writer's header indentation does not reach inside
@@ -118,14 +139,14 @@ swallow the rest of the transcript would hide the whole conversation."
   (save-excursion
     (goto-char (point-min))
     (let ((ranges nil))
-      (while (re-search-forward "^[ \t]*\\(```+\\|~~~+\\)" nil t)
+      (while (re-search-forward "^[ \t]*\\(```+\\|~~~+\\)" limit t)
         (let ((start (match-beginning 0))
               (opener-end (line-end-position))
               (closer (format "^[ \t]*%s\\{%d,\\}[ \t]*$"
                               (regexp-quote (substring (match-string 1) 0 1))
                               (length (match-string 1)))))
           (forward-line 1)
-          (if (re-search-forward closer nil t)
+          (if (re-search-forward closer limit t)
               (push (cons start (min (point-max) (1+ (line-end-position)))) ranges)
             (goto-char opener-end))))
       (nreverse ranges))))
@@ -135,8 +156,9 @@ swallow the rest of the transcript would hide the whole conversation."
 Every gap is normalised to this, so the view does not inherit the
 transcript's own ragged spacing.")
 
-(defun agent-transcript--frontmatter-end ()
+(defun agent-transcript--frontmatter-end (limit)
   "Return the end of the YAML frontmatter block at the top of the buffer.
+The search for the closing \"---\" stops at LIMIT.
 Transcripts open with a \"---\"-delimited block written by
 `agent-shell--make-transcript-frontmatter'.  Return the position
 after its closing \"---\" line and any blank lines that follow it,
@@ -148,18 +170,20 @@ including when the opening \"---\" is never closed."
     (if (looking-at-p "---[ \t]*\n")
         (progn
           (forward-line 1)
-          (if (re-search-forward "^---[ \t]*\n" nil t)
+          (if (re-search-forward "^---[ \t]*\n" limit t)
               (progn
                 (skip-chars-forward "\n")
                 (point))
             (point-min)))
       (point-min))))
 
-(defun agent-transcript--plan ()
+(defun agent-transcript--plan (limit)
   "Return the overlays to build for this buffer, in buffer order.
 Each element is a (hide START END) or (show START END TEXT) form, the
-latter displaying TEXT in place of the region.  Return nil when the
-buffer holds no labelled section.
+latter displaying TEXT in place of the region.  Sections are only
+looked for before LIMIT, and a hidden run at the end stops there too;
+the text past LIMIT is left alone.  Return nil when no labelled
+section is found before LIMIT.
 
 Walks the sections once carrying three pieces of state: HIDE-START,
 where the current hidden run began, nil inside a visible one;
@@ -173,13 +197,13 @@ The frontmatter is never hidden: the first hidden run starts after it
 it and the first labelled section goes."
   (save-excursion
     (goto-char (point-min))
-    (let* ((frontmatter-end (agent-transcript--frontmatter-end))
+    (let* ((frontmatter-end (agent-transcript--frontmatter-end limit))
            (hide-start frontmatter-end)
            (last-label nil)
            (last-end (point-min))
-           (fences (agent-transcript--code-block-ranges))
+           (fences (agent-transcript--code-block-ranges limit))
            (plan nil))
-      (while (re-search-forward agent-transcript--section-regexp nil t)
+      (while (re-search-forward agent-transcript--section-regexp limit t)
         (let ((header-start (match-beginning 0))
               (header-end (line-end-position))
               (label (and (match-string 1)
@@ -225,21 +249,29 @@ it and the first labelled section goes."
             (setq hide-start nil
                   last-label label)))))
       (when hide-start
-        (push (list 'hide hide-start (point-max) nil) plan))
+        (push (list 'hide hide-start limit nil) plan))
       (and last-label (nreverse plan)))))
 
 (defun agent-transcript--apply-filter ()
-  "Rebuild the conversation view over the whole buffer.
-Leave the buffer untouched when it holds no labelled section, so that a
-markdown file that is not a transcript does not go blank."
+  "Rebuild the conversation view over the buffer.
+Only the first `agent-transcript-max-buffer-size' bytes are rendered:
+when the file is bigger, no overlays are built past that point and the
+rest shows as the raw transcript.  Leave the buffer untouched when it
+holds no labelled section, so that a markdown file that is not a
+transcript does not go blank."
   (remove-overlays (point-min) (point-max) 'agent-transcript t)
-  (if-let* ((plan (agent-transcript--plan)))
-      (pcase-dolist (`(,op ,start ,end ,text ,header) plan)
-        (pcase op
-          ('hide (agent-transcript--hide-region start end))
-          ('show (agent-transcript--show-region start end text header))))
-    (message "agent-transcript: no %s section here, showing the file as is"
-             (mapconcat #'car agent-transcript-section-labels "/"))))
+  (let ((limit (agent-transcript--render-limit)))
+    (if-let* ((plan (agent-transcript--plan limit)))
+        (progn
+          (pcase-dolist (`(,op ,start ,end ,text ,header) plan)
+            (pcase op
+              ('hide (agent-transcript--hide-region start end))
+              ('show (agent-transcript--show-region start end text header))))
+          (when (< limit (point-max))
+            (message "agent-transcript: file is %d bytes, rendering only the first %d"
+                     (- (point-max) (point-min)) (- limit (point-min)))))
+      (message "agent-transcript: no %s section here, showing the file as is"
+               (mapconcat #'car agent-transcript-section-labels "/")))))
 
 (defun agent-transcript--header-positions ()
   "Return the positions of the visible conversation headings, in order."
