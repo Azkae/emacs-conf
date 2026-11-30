@@ -286,8 +286,8 @@ frontmatter."
       (let (fields)
         (forward-line 1)
         (while (not (or (eobp) (looking-at-p "^---[ \t]*$")))
-          (when (looking-at "^\\([^:]+\\):[ \t]*\"\\([^\"]*\\)\"[ \t]*$")
-            (push (cons (match-string 1) (match-string 2)) fields))
+          (when (looking-at "^\\([^:]+\\):[ \t]*\\(?:\"\\([^\"]*\\)\"\\|\\([^ \t\r\n]+\\)\\)[ \t]*$")
+            (push (cons (match-string 1) (or (match-string 2) (match-string 3))) fields))
           (forward-line 1))
         (when fields
           (nreverse fields))))))
