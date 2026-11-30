@@ -41,7 +41,7 @@
                (setq my/env-hidden nil))
       (save-excursion
         (goto-char (point-min))
-        (while (re-search-forward "^[[:alnum:]_]*_\\(?:KEY\\|PASSWORD\\)=\\(.*\\)$" nil t)
+        (while (re-search-forward "^[[:alnum:]_]*_\\(?:KEY\\|PASSWORD\\|TOKEN\\)=\\(.*\\)$" nil t)
           (let ((ov (make-overlay (match-beginning 1) (match-end 1))))
             (overlay-put ov 'env-secret t)
             (overlay-put ov 'display (make-string (min 8 (- (match-end 1) (match-beginning 1))) ?•)))))
