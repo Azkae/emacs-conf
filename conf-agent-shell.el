@@ -237,22 +237,39 @@ See `agent-shell-status' for the meaning of each status.")
             (propertize (symbol-name status)
                         'face (if color (list :foreground color) 'default)))))
 
+(defun conf--agent-shell--buffer-activity-time (buf)
+  "Return the last activity time of agent-shell buffer BUF, as a Lisp timestamp.
+Uses `agent-shell-last-activity-time' (last submitted prompt or incoming
+agent notification); falls back to the transcript file's modification
+time when the session state has no activity yet, e.g. right after a
+restored session.  Return nil when neither is available."
+  (with-current-buffer buf
+    (or (agent-shell-last-activity-time)
+        (when-let* ((file agent-shell--transcript-file)
+                    ((file-exists-p file)))
+          (file-attribute-modification-time (file-attributes file))))))
+
 (defun agent-shell--annotate-buffer (name)
-  "Annotate agent-shell buffer NAME with status and project for completion."
+  "Annotate agent-shell buffer NAME with status, project and last activity."
   (when-let* ((buf (get-buffer name)))
     (with-current-buffer buf
-      (format "  %s %s %s"
-              (agent-shell--status-propertized (agent-shell-status))
-              (propertize (abbreviate-file-name (or (agent-shell-cwd) "?"))
-                          'face '(:foreground "cyan"))
-              (propertize (let ((title (string-trim
-                                        (or (map-nested-elt agent-shell--state
-                                                            '(:session :title))
-                                            ""))))
-                            (if (> (length title) 80)
-                                (concat (substring title 0 77) "...")
-                              title))
-                          'face '(:foreground "gray70"))))))
+      (let* ((activity (conf--agent-shell--buffer-activity-time buf))
+             (path (abbreviate-file-name (or (agent-shell-cwd) "?"))))
+        (format "  %s %-14s %-30s %s"
+                (agent-shell--status-propertized (agent-shell-status))
+                (propertize (if activity
+                                (conf--agent-shell--relative-time activity)
+                              "-")
+                            'face '(:foreground "orange"))
+                (propertize path 'face '(:foreground "cyan"))
+                (propertize (let ((title (string-trim
+                                          (or (map-nested-elt agent-shell--state
+                                                              '(:session :title))
+                                              ""))))
+                              (if (> (length title) 80)
+                                  (concat (substring title 0 77) "...")
+                                title))
+                            'face '(:foreground "gray70")))))))
 
 (defun agent-shell--make-annotate-function (candidates)
   "Return an annotate function aligning annotations across CANDIDATES.
@@ -261,7 +278,7 @@ Since annotations are appended right after each candidate's text, and
 candidates (buffer names) can have different lengths, this pads each
 candidate with enough spaces to reach the width of the longest one
 before delegating to `agent-shell--annotate-buffer', so that the
-status/path/title columns all start at the same position."
+status/activity/path/title columns all start at the same position."
   (let ((width (if candidates (apply #'max (mapcar #'length candidates)) 0)))
     (lambda (name)
       (when-let* ((annotation (agent-shell--annotate-buffer name)))
@@ -644,10 +661,9 @@ frontmatter (older transcripts)."
           (when fields
             (nreverse fields)))))))
 
-(defun conf--agent-shell--relative-time (iso-time)
-  "Format ISO-TIME string as a relative age like \"5 minutes ago\"."
-  (let* ((time (date-to-time iso-time))
-         (elapsed (max 0 (float-time (time-since time))))
+(defun conf--agent-shell--relative-time (time)
+  "Format Lisp timestamp TIME as a relative age like \"5 minutes ago\"."
+  (let* ((elapsed (max 0 (float-time (time-since time))))
          (mins (/ elapsed 60))
          (hours (/ elapsed 3600))
          (days (/ elapsed 86400)))
@@ -696,7 +712,7 @@ Sorted by modification time, most recent first."
         (when-let* ((meta (conf--agent-shell--transcript-metadata file))
                     (started (plist-get meta :started))
                     (workdir (plist-get meta :workdir)))
-          (let* ((rel-time (conf--agent-shell--relative-time started))
+          (let* ((rel-time (conf--agent-shell--relative-time (date-to-time started)))
                  (short-dir (abbreviate-file-name workdir))
                  (title (plist-get meta :title))
                  (cand (if (and title (not (string-empty-p title)))
