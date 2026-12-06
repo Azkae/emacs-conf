@@ -84,7 +84,9 @@ This can be used as an inverse of `add-to-list'."
   (define-key comint-mode-map (kbd "M-p") #'comint-previous-input)
   (define-key comint-mode-map (kbd "M-b") #'comint-previous-input)
   (define-key comint-mode-map (kbd "M-r") nil)
-  (define-key comint-mode-map (kbd "C-M-l") nil))
+  (define-key comint-mode-map (kbd "C-M-l") nil)
+  (define-key comint-mode-map (kbd "C-c RET") #'comint-send-input)
+  (define-key comint-mode-map (kbd "C-c C-<return>") #'comint-send-input))
 
 ;; TODO: use bind-key: https://melpa.org/#/bind-key
 

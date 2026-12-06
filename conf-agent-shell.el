@@ -59,6 +59,7 @@
    ("C-M-n"      . agent-shell-next-item)
    ("C-M-p"      . agent-shell-previous-item)
    ("C-c RET"    . agent-shell-submit)
+   ("C-c C-<return>" . agent-shell-submit)
    ("RET"        . newline)
    ("M-RET"      . nil)
    ("M-<return>" . nil)
