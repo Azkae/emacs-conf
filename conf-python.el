@@ -11,8 +11,25 @@
     (setq completion-at-point-functions
           (remove #'python-completion-at-point completion-at-point-functions)))
 
+  (defun my-python-shell-setup-uv ()
+    "Run the inferior Python through `uv run' inside uv projects.
+Sets `python-shell-interpreter' buffer-locally so that
+`run-python' (\\[run-python]) and the `python-shell-send-*'
+commands use the project's virtualenv, without activating it
+for the whole Emacs process (e.g. with `pyvenv-activate')."
+    (when (and (executable-find "uv")
+               (locate-dominating-file default-directory "pyproject.toml"))
+      (setq-local python-shell-interpreter "uv")
+      (setq-local python-shell-interpreter-args "run python -i")
+      ;; `uv run' always starts CPython, whose prompts match the
+      ;; default regexps; prompt autodetection would run `uv -i FILE'
+      ;; and fail, so disable it to avoid the warning.
+      (setq-local python-shell-prompt-detect-enabled nil)))
+
   (add-hook 'python-mode-hook #'my-remove-python-completion-at-point)
-  (add-hook 'python-ts-mode-hook #'my-remove-python-completion-at-point))
+  (add-hook 'python-ts-mode-hook #'my-remove-python-completion-at-point)
+  (add-hook 'python-mode-hook #'my-python-shell-setup-uv)
+  (add-hook 'python-ts-mode-hook #'my-python-shell-setup-uv))
 
 (el-patch-feature python)
 
