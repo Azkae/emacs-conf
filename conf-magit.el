@@ -76,9 +76,12 @@
 
 (defun conf--visit-circle-ci ()
   (interactive)
-  (let ((repo (conf--get-current-repo))
-        (branch (magit-get-current-branch)))
-    (browse-url (format "https://app.circleci.com/pipelines/github/%s?branch=%s" repo branch))))
+  (let* ((repo (conf--get-current-repo))
+         (branch (magit-get-current-branch))
+         (url (if (not (string= branch "master"))
+                  (format "https://app.circleci.com/pipelines/github/%s?branch=%s" repo branch)
+                (format "https://app.circleci.com/pipelines/github/%s" repo))))
+    (browse-url url)))
 
 (setq github-token (password-store-get "github-token"))
 
